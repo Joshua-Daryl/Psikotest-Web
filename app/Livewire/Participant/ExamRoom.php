@@ -9,14 +9,17 @@ use App\Repositories\Contracts\ExamSessionRepositoryInterface;
 use App\Services\ExamTimerService;
 use App\Services\ScoringService;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 #[Layout('layouts.exam')]
 class ExamRoom extends Component
 {
     public ExamSession $session;
+    #[Locked]
     public int $currentSectionIndex = 0;
     public int $currentQuestionIndex = 0;
+    #[Locked]
     public bool $showInstruction = true;
     public array $answers = [];
     public int $sessionRemainingSeconds = 0;
@@ -77,7 +80,7 @@ class ExamRoom extends Component
     public function selectAnswer(int $questionId, string $value, ExamTimerService $timer): void
     {
         $section = $this->currentSection();
-        if (! $section) {
+        if (! $section || $this->session->status->isTerminal() || ! $section->questions->contains('id', $questionId)) {
             return;
         }
 

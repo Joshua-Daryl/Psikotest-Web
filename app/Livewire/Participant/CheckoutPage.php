@@ -7,6 +7,7 @@ use App\Models\Order;
 use App\Models\TestPackage;
 use App\Services\PaymentGatewayService;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -23,16 +24,21 @@ class CheckoutPage extends Component
     public function mount(TestPackage $package): void
     {
         $this->package = $package;
-        $this->gateway = config('services.payment.gateway', 'midtrans');
+        $default = config('services.payment.gateway', 'midtrans');
+        $available = PaymentGatewayService::availableGateways();
+        $this->gateway = in_array($default, $available, true) ? $default : ($available[0] ?? '');
     }
 
     public function placeOrder(PaymentGatewayService $payments)
     {
         $this->validate([
-            'currency' => 'required|string|max:5',
+            'gateway' => ['required', Rule::in(PaymentGatewayService::availableGateways())],
+            'currency' => ['required', Rule::in(array_keys(config('psikonusa.currencies')))],
             'terms_accepted' => 'accepted',
             'scheduled_at' => $this->start_immediately ? 'nullable' : 'required|date|after:now',
         ], [
+            'gateway.required' => 'Pembayaran online belum tersedia. Silakan hubungi admin.',
+            'gateway.in' => 'Pembayaran online belum tersedia. Silakan hubungi admin.',
             'terms_accepted.accepted' => 'Anda wajib menyetujui Syarat & Ketentuan pemeriksaan sebelum melanjutkan pembayaran.',
         ]);
 
@@ -56,8 +62,18 @@ class CheckoutPage extends Component
             'expires_at' => now()->addHours(24),
         ]);
 
-        $preferredGateway = $this->currency !== 'IDR' && $this->gateway === 'midtrans' ? 'paypal' : $this->gateway;
-        $payments->createPaymentCharge($order->load(['participant.user', 'package']), $preferredGateway);
+        $preferredGateway = $this->currency !== 'IDR' && $this->gateway === 'midtrans'
+            && in_array('paypal', PaymentGatewayService::availableGateways(), true) ? 'paypal' : $this->gateway;
+
+        try {
+            $payments->createPaymentCharge($order->load(['participant.user', 'package']), $preferredGateway);
+        } catch (\RuntimeException $e) {
+            report($e);
+            $order->delete();
+            $this->addError('gateway', $e->getMessage());
+
+            return;
+        }
 
         return redirect()->route('participant.orders.show', $order->order_code);
     }
@@ -66,6 +82,7 @@ class CheckoutPage extends Component
     {
         return view('livewire.participant.checkout-page', [
             'currencies' => config('psikonusa.currencies'),
+            'gateways' => PaymentGatewayService::availableGateways(),
             'price' => $this->package->priceInCurrency($this->currency),
         ]);
     }

@@ -24,7 +24,7 @@ class OrderDetailPage extends Component
 
     public function simulateSandboxPayment(PaymentGatewayService $payments): void
     {
-        abort_unless(in_array($this->order->payment_gateway, ['sandbox', 'paypal', null], true) || ! app()->isProduction() || empty(config('services.payment.midtrans.server_key')), 403);
+        abort_unless(PaymentGatewayService::sandboxAllowed(), 403);
 
         if ($this->order->status === OrderStatus::PENDING) {
             $this->order = $payments->markOrderPaid($this->order, 'qris_sandbox')->load(['participant.user', 'package', 'examSession']);

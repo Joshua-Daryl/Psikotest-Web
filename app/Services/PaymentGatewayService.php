@@ -21,11 +21,34 @@ class PaymentGatewayService
         private readonly WhatsAppService $whatsApp,
     ) {}
 
+    /** Simulated payments hand out exams for free, so they exist only on a developer machine. */
+    public static function sandboxAllowed(): bool
+    {
+        return app()->environment('local', 'testing');
+    }
+
+    /**
+     * Gateways a participant may pick. PayPal is left out of production: nothing captures
+     * or confirms a PayPal order yet, so such a payment would never complete.
+     */
+    public static function availableGateways(): array
+    {
+        if (self::sandboxAllowed()) {
+            return ['midtrans', 'xendit', 'paypal'];
+        }
+
+        return array_keys(array_filter([
+            'midtrans' => filled(config('services.payment.midtrans.server_key')),
+            'xendit' => filled(config('services.payment.xendit.secret_key'))
+                && filled(config('services.payment.xendit.webhook_token')),
+        ]));
+    }
+
     public function createPaymentCharge(Order $order, string $preferredGateway = ''): array
     {
         $gateway = $preferredGateway ?: config('services.payment.gateway', 'midtrans');
-        if ($order->currency !== 'IDR' && $gateway === 'midtrans' && empty(config('services.payment.midtrans.server_key'))) {
-            $gateway = 'sandbox';
+        if (! in_array($gateway, self::availableGateways(), true)) {
+            throw new \RuntimeException('Metode pembayaran ini belum tersedia.');
         }
 
         return match ($gateway) {
@@ -209,6 +232,10 @@ class PaymentGatewayService
 
     private function chargeSandbox(Order $order, string $label = 'sandbox'): array
     {
+        if (! self::sandboxAllowed()) {
+            throw new \RuntimeException('Metode pembayaran ini belum tersedia.');
+        }
+
         $url = route('participant.orders.show', $order->order_code);
 
         $this->orders->update($order, [
@@ -260,6 +287,12 @@ class PaymentGatewayService
         }
 
         if (in_array($txStatus, ['capture', 'settlement'], true)) {
+            if ((int) round((float) $grossAmount) !== (int) round((float) $order->amount_idr)) {
+                Log::warning('Midtrans amount mismatch', ['order' => $orderCode]);
+
+                return false;
+            }
+
             $fraud = (string) ($payload['fraud_status'] ?? 'accept');
             if ($fraud === 'accept') {
                 $this->markOrderPaid($order, (string) ($payload['payment_type'] ?? 'midtrans'));
@@ -302,6 +335,12 @@ class PaymentGatewayService
         }
 
         if ($status === 'PAID' || $status === 'SETTLED') {
+            if ((float) ($payload['paid_amount'] ?? $payload['amount'] ?? 0) < (float) $order->amount_idr) {
+                Log::warning('Xendit amount mismatch', ['order' => $orderCode]);
+
+                return false;
+            }
+
             $this->markOrderPaid($order, strtolower((string) ($payload['payment_channel'] ?? 'xendit')));
         } elseif ($status === 'EXPIRED') {
             $this->orders->update($order, ['status' => OrderStatus::EXPIRED]);
@@ -313,7 +352,8 @@ class PaymentGatewayService
     public function markOrderPaid(Order $order, string $paymentMethod = 'manual'): Order
     {
         return DB::transaction(function () use ($order, $paymentMethod) {
-            if ($order->status === OrderStatus::PAID) {
+            // A replayed gateway notification must not revive a refunded order.
+            if (in_array($order->status, [OrderStatus::PAID, OrderStatus::REFUNDED], true)) {
                 return $order;
             }
 

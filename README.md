@@ -29,7 +29,25 @@ Website psikotes **Three-Layer Architecture** siap upload untuk dua segmen utama
    - `app/Repositories/Contracts/` & `app/Repositories/Eloquent/` (di-bind via `RepositoryServiceProvider`)
    - `app/Models/` & `database/migrations/` (20+ tabel MySQL 8)
 
-## Akun Demo (dari `DatabaseSeeder`)
+## Deploy ke Railway
+
+Railpack membangun aplikasi dan menjalankan `start-container.sh` (migrasi, data awal, scheduler, queue, web).
+Butuh MySQL, Redis, dan volume di `/app/storage/app/private` (foto identitas dan PDF).
+
+| Variable | Isi |
+|---|---|
+| `APP_KEY` | hasil `php artisan key:generate --show`. Jangan diganti setelah ada data (NIK terenkripsi) |
+| `APP_URL` | `https://${{RAILWAY_PUBLIC_DOMAIN}}` |
+| `DB_URL` | `${{MySQL.MYSQL_URL}}` |
+| `REDIS_URL` | `${{Redis.REDIS_URL}}` |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | super admin pertama (min. 12 karakter) |
+| `FONNTE_TOKEN`, `WHATSAPP_DRIVER=fonnte` | wajib agar OTP terkirim |
+| `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION` | pembayaran |
+
+Daftarkan `https://<domain>/api/webhooks/midtrans` sebagai Payment Notification URL di Midtrans.
+Di produksi, akun staf wajib mengaktifkan 2FA saat pertama login, simulasi pembayaran dan PayPal nonaktif.
+
+## Akun Demo (hanya `APP_ENV=local`)
 | Peran | Email | Password |
 |---|---|---|
 | Super Admin | `superadmin@psikonusa.id` | `Admin#Psiko2026!` |

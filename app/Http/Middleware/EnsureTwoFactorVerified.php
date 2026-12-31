@@ -16,6 +16,11 @@ class EnsureTwoFactorVerified
             return redirect()->route('login');
         }
 
+        // Staff accounts must enrol before they can see participant data in production.
+        if (app()->isProduction() && ! $user->hasTwoFactorEnabled()) {
+            return redirect()->route('two-factor.setup');
+        }
+
         if ($user->hasTwoFactorEnabled() && ! $request->session()->get('two_factor_verified', false)) {
             return redirect()->route('two-factor.challenge');
         }

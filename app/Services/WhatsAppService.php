@@ -34,7 +34,7 @@ class WhatsAppService
             'channel' => 'whatsapp',
             'event_type' => $eventType,
             'recipient' => $target,
-            'message_preview' => mb_substr($message, 0, 220),
+            'message_preview' => $eventType === 'otp_verification' ? '[kode OTP disembunyikan]' : mb_substr($message, 0, 220),
             'status' => 'queued',
         ]);
 
@@ -86,7 +86,8 @@ class WhatsAppService
                 'countryCode' => '62',
             ]);
 
-        return $response->successful();
+        // Fonnte answers 200 with status=false when it rejects a message.
+        return $response->successful() && $response->json('status') !== false;
     }
 
     private function sendViaCloudApi(string $target, string $message): bool
@@ -113,6 +114,13 @@ class WhatsAppService
 
     private function sendViaLog(string $target, string $message, string $eventType): bool
     {
+        // Production logs must never hold OTP codes or participant messages.
+        if (app()->isProduction()) {
+            Log::warning("[WhatsApp:{$eventType}] not sent: no WhatsApp gateway is configured.");
+
+            return false;
+        }
+
         Log::info("[WhatsApp:{$eventType}] to={$target} message={$message}");
 
         return true;

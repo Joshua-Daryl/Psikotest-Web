@@ -3,6 +3,7 @@
 namespace App\Livewire\Auth;
 
 use App\Services\TwoFactorService;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
 
@@ -19,6 +20,14 @@ class TwoFactorChallengePage extends Component
         ]);
 
         $user = auth()->user();
+        $key = '2fa|'.$user->id;
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            $this->addError('code', 'Terlalu banyak percobaan. Coba lagi sebentar.');
+
+            return;
+        }
+        RateLimiter::hit($key, 300);
+
         $ok = $this->useRecovery
             ? $twoFactor->consumeRecoveryCode($user, $this->code)
             : $twoFactor->verifyCode((string) $user->two_factor_secret, $this->code);
@@ -29,6 +38,7 @@ class TwoFactorChallengePage extends Component
             return;
         }
 
+        RateLimiter::clear($key);
         session()->put('two_factor_verified', true);
 
         return redirect()->route($user->role->dashboardRoute());
