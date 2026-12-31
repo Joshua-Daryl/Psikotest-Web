@@ -10,6 +10,7 @@ use App\Services\AuditService;
 use App\Services\OtpService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
 use Livewire\Attributes\Layout;
 use Livewire\Component;
@@ -60,6 +61,13 @@ class RegisterPage extends Component
             'nik.digits' => 'NIK wajib terdiri dari tepat 16 digit angka sesuai KTP.',
             'pdp_consent.accepted' => 'Anda wajib menyetujui pemrosesan data sesuai UU PDP No. 27/2022.',
         ]);
+
+        // Each registration sends an OTP to a number the visitor typed.
+        if (! RateLimiter::attempt('register|'.request()->ip(), 5, fn () => true, 3600)) {
+            $this->addError('email', 'Terlalu banyak pendaftaran dari jaringan ini. Coba lagi nanti.');
+
+            return;
+        }
 
         $nikHash = hash('sha256', $validated['nik']);
         if (Participant::where('nik_hash', $nikHash)->exists()) {

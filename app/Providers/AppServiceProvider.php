@@ -10,6 +10,10 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 use App\Models\User;
 use App\Enums\UserRole;
+use App\Http\Middleware\EnsureOtpVerified;
+use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsureTwoFactorVerified;
+use Livewire\Livewire;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -20,6 +24,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Livewire actions skip route middleware unless listed here: without this a
+        // deactivated or demoted account keeps acting from an already open page.
+        Livewire::addPersistentMiddleware([
+            EnsureRole::class,
+            EnsureOtpVerified::class,
+            EnsureTwoFactorVerified::class,
+        ]);
+
         if (config('app.env') === 'production' && str_starts_with((string) config('app.url'), 'https://')) {
             URL::forceScheme('https');
         }

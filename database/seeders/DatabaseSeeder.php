@@ -8,8 +8,12 @@ class DatabaseSeeder extends Seeder
 {
     public function run(): void
     {
+        // Demo accounts have passwords published in the README.
+        if (app()->environment('local', 'testing')) {
+            $this->call(UserAndPartnerSeeder::class);
+        }
+
         $this->call([
-            UserAndPartnerSeeder::class,
             TestPackageAndQuestionSeeder::class,
             FaqSeeder::class,
         ]);

@@ -16,12 +16,17 @@
                 <label class="block text-sm font-semibold text-slate-700 mb-2">Metode Pembayaran</label>
                 <div class="grid sm:grid-cols-3 gap-2.5 text-xs font-semibold">
                     @foreach (['midtrans' => 'QRIS / VA / e-Wallet (Midtrans)', 'xendit' => 'VA / QRIS (Xendit)', 'paypal' => 'Kartu Kredit / PayPal (Overseas)'] as $val => $lbl)
+                        @continue(! in_array($val, $gateways, true))
                         <label class="cursor-pointer rounded-xl border p-3 {{ $gateway === $val ? 'border-teal-600 bg-teal-50 text-teal-800' : 'border-slate-200 text-slate-700' }}">
                             <input type="radio" wire:model.live="gateway" value="{{ $val }}" class="sr-only">
                             {{ $lbl }}
                         </label>
                     @endforeach
                 </div>
+                @if (empty($gateways))
+                    <p class="text-xs text-amber-700">Pembayaran online belum tersedia. Silakan hubungi admin.</p>
+                @endif
+                @error('gateway') <p class="text-xs text-rose-600 mt-1">{{ $message }}</p> @enderror
             </div>
 
             <div>

@@ -26,9 +26,11 @@
                 @if ($order->payment_url && $order->payment_url !== route('participant.orders.show', $order->order_code))
                     <a href="{{ $order->payment_url }}" target="_blank" class="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-bold">Bayar Sekarang via {{ strtoupper($order->payment_gateway) }} →</a>
                 @endif
+                @if (\App\Services\PaymentGatewayService::sandboxAllowed())
                 <button wire:click="simulateSandboxPayment" class="px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold">
                     Konfirmasi Pembayaran (Mode Sandbox)
                 </button>
+                @endif
             @endif
 
             @if ($order->isPaidOrAuthorized() && $order->examSession && ! $order->examSession->status->isTerminal())
